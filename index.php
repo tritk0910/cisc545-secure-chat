@@ -18,7 +18,7 @@ if (!is_array($body)) {
 mysqli_report(MYSQLI_REPORT_OFF);
 $db = mysqli_connect('localhost', 'cloud', 'cloudpass', 'clouddb');
 if (!$db) {
-    respond(500, ['error' => 'Khong ket noi duoc DB: ' . mysqli_connect_error()]);
+    respond(500, ['error' => 'Cannot connect to DB: ' . mysqli_connect_error()]);
 }
 
 function register($db, $body) {
@@ -26,7 +26,7 @@ function register($db, $body) {
     $password = $body['password'] ?? '';
 
     if ($username === '' || $password === '') {
-        respond(400, ['error' => 'Thieu username hoac password']);
+        respond(400, ['error' => 'No username or password']);
     }
 
     $sql = "INSERT INTO users (username, password) VALUES ('$username', '$password')";
@@ -34,12 +34,12 @@ function register($db, $body) {
 
     if (!$ok) {
         if (mysqli_errno($db) == 1062) {
-            respond(409, ['error' => 'Username da ton tai']);
+            respond(409, ['error' => 'Existed username']);
         }
         respond(500, ['error' => mysqli_error($db)]);
     }
 
-    respond(200, ['message' => 'Dang ky thanh cong', 'username' => $username]);
+    respond(200, ['message' => 'Registered successfully', 'username' => $username]);
 }
 
 function login($db, $body) {
@@ -47,7 +47,7 @@ function login($db, $body) {
     $password = $body['password'] ?? '';
 
     if ($username === '' || $password === '') {
-        respond(400, ['error' => 'Thieu username hoac password']);
+        respond(400, ['error' => 'No username or password']);
     }
 
     $sql    = "SELECT username FROM users WHERE username = '$username' AND password = '$password'";
@@ -59,7 +59,7 @@ function login($db, $body) {
 
     $row = mysqli_fetch_assoc($result);
     if (!$row) {
-        respond(401, ['error' => 'Sai username hoac password']);
+        respond(401, ['error' => 'Incorrect username or password']);
     }
 
     $user  = $row['username'];
@@ -78,7 +78,7 @@ function whoami($db) {
     $token = trim(preg_replace('/^Bearer\s+/i', '', $auth));
 
     if ($token === '') {
-        respond(401, ['error' => 'Thieu token']);
+        respond(401, ['error' => 'Missing token']);
     }
 
     $sql    = "SELECT username FROM tokens WHERE token = '$token'";
@@ -90,7 +90,7 @@ function whoami($db) {
 
     $row = mysqli_fetch_assoc($result);
     if (!$row) {
-        respond(401, ['error' => 'Token khong hop le']);
+        respond(401, ['error' => 'Invalid token']);
     }
 
     respond(200, ['username' => $row['username']]);
@@ -98,20 +98,20 @@ function whoami($db) {
 
 switch ($path) {
     case '/register':
-        if ($method !== 'POST') respond(405, ['error' => 'Chi chap nhan POST']);
+        if ($method !== 'POST') respond(405, ['error' => 'Only accept POST']);
         register($db, $body);
         break;
 
     case '/login':
-        if ($method !== 'POST') respond(405, ['error' => 'Chi chap nhan POST']);
+        if ($method !== 'POST') respond(405, ['error' => 'Only accept POST']);
         login($db, $body);
         break;
 
     case '/whoami':
-        if ($method !== 'GET') respond(405, ['error' => 'Chi chap nhan GET']);
+        if ($method !== 'GET') respond(405, ['error' => 'Only accept GET']);
         whoami($db);
         break;
 
     default:
-        respond(404, ['error' => 'Khong tim thay duong dan']);
+        respond(404, ['error' => 'Invalid endpoint']);
 }
