@@ -1,6 +1,7 @@
 import asyncio
 import json
 import os
+import pymysql
 
 import requests
 from websockets.asyncio.server import serve
@@ -12,6 +13,30 @@ PORT = int(os.environ.get("RELAY_PORT", "8765"))
 
 clients = {}  # username -> websocket, shared by every connection
 
+DB_CONFIG = {
+    "host": "127.0.0.1",
+    "user": "chat",
+    "password": "chatpass",   # lab-only v0 credential; v1 reads it from an env var
+    "database": "chatdb",
+    "charset": "utf8mb4",
+    "autocommit": True,
+    "connect_timeout": 3,
+}
+
+def save_message(sender, recipient, body, delivered):
+    try:
+        conn = pymysql.connect(**DB_CONFIG)
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "INSERT INTO messages (sender, recipient, body, delivered, sent_at) "
+                    "VALUES (%s, %s, %s, %s, NOW())",
+                    (sender, recipient, body, delivered),
+                )
+        finally:
+            conn.close()
+    except pymysql.MySQLError as e:
+        print("db error:", e)
 
 def verify_token(token):
     try:
@@ -92,13 +117,17 @@ async def handler(websocket):
                 continue
 
             target = clients.get(to)
-            if target is None:
-                await send_json(websocket, {"type": "error", "error": f"User {to} is offline"})
-                continue
+            delivered = False
+            if target is not None:
+                try:
+                    await send_json(target, {"type": "msg", "from": username, "text": text})
+                    delivered = True
+                except ConnectionClosed:
+                    pass
 
-            try:
-                await send_json(target, {"type": "msg", "from": username, "text": text})
-            except ConnectionClosed:
+            await asyncio.to_thread(save_message, username, to, text, delivered)
+
+            if not delivered:
                 await send_json(websocket, {"type": "error", "error": f"User {to} is offline"})
     except ConnectionClosed:
         pass
