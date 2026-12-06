@@ -1,0 +1,8 @@
+certifi==2026.11.20
+charset-normalizer==3.5.3
+idna==3.21
+psycopg==3.3.9
+psycopg-binary==3.3.9
+psycopg2-binary==2.9.13
+requests==2.34.2
+urllib3==2.8.0
