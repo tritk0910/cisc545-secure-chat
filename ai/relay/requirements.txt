@@ -1,0 +1,5 @@
+# Tested locally with websockets 17.4, requests 2.34.2, PyMySQL 1.2.4 (Python 3.14).
+# websockets >= 13 is required for the single-argument handler and websockets.asyncio.server.
+websockets>=13
+requests>=2.28
+PyMySQL>=1.0
