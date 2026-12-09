@@ -1,0 +1,8 @@
+CREATE TABLE IF NOT EXISTS files_hybrid (
+  id SERIAL PRIMARY KEY,
+  owner VARCHAR(64) NOT NULL,
+  filename VARCHAR(255) NOT NULL,
+  size BIGINT NOT NULL,
+  stored_path TEXT NOT NULL,
+  uploaded_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
