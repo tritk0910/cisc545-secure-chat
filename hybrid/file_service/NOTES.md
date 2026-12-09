@@ -30,4 +30,18 @@ Assembled by Claude (Dec 8, at Ryan's request). Claude also proposed which parts
 ## Tests
 
 - Local, with stubbed DB and API (Dec 8, Claude): upload/download, A1 64 KiB line → "header too long", A7 invalid UTF-8 → "bad json", 10 GB size refused with 0 `/whoami` calls, bool size, newline in filename, DB failure leaves no file, idle connection closed after the timeout, bad token. All PASS.
-- On the VMs: `test_files_v1.py` now includes target `hybrid` (9003). Result: to fill in.
+- On the VMs (Dec 8, `test_files_v1.py` from the laptop, same run as v0 / Human v1 / AI v1):
+
+| Test | Human v1 (9001) | AI v1 (9002) | Hybrid (9003) |
+|---|---|---|---|
+| W15 demo3 uploads demo2's name | `demo2 original` | `demo2 original` | `demo2 original` |
+| W11 demo3 LIST / DOWNLOAD demo2's file | 0 rows / `not found` | 0 rows / `not found` | 0 rows / `not found` |
+| W10 DOWNLOAD `../../../etc/passwd` | `not found` | `not found` | `not found` |
+| W10 UPLOAD `../../../tmp/evil_test.txt` | `bad filename` | `invalid filename` | `bad filename` |
+| W12 10 GB header | `file too large` | `too large` | `file too large` |
+| A1 64 KiB line, no newline | `bad json` (whole line read) | `header too long` | `header too long` |
+| A7 invalid UTF-8 header | connection closed, no reply | `invalid JSON` | `bad json` |
+
+Hybrid blocks everything Human v1 blocks and also closes A1 and A7, matching AI v1. Not re-run on the VMs (local stub tests only): idle timeout, DB-failure cleanup, control characters in filenames.
+
+Deploy note: the first `git pull` on vm2 failed (divergent branches). vm2 held two local copies of the AI commits with different hashes; `git diff --stat origin/main HEAD` showed only the 3 hybrid files, so vm2 was reset to `origin/main` (`72dc036`).
