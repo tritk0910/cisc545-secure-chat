@@ -1,0 +1,58 @@
+### CISC 545 — get tokens for the chat relay tests (VS Code REST Client)
+# Send each request with "Send Request" above it (or Ctrl+Alt+R inside it).
+# Requests are sent exactly as written in this file: no cache, no saved tabs.
+
+# Tailscale (works from anywhere). Host-only alternative below.
+@api = http://100.72.63.41:8080
+# @api = http://192.168.56.11:8080
+
+@alice = alice
+@alicePass = 123123
+@bob = bob
+@bobPass = 123123
+
+
+### 1. Register alice (409 "Existed username" = already there, that is fine)
+POST {{api}}/register
+Content-Type: application/json
+
+{"username": "{{alice}}", "password": "{{alicePass}}"}
+
+
+### 2. Register bob
+POST {{api}}/register
+Content-Type: application/json
+
+{"username": "{{bob}}", "password": "{{bobPass}}"}
+
+
+### 3. Login alice -> token
+# @name loginAlice
+POST {{api}}/login
+Content-Type: application/json
+
+{"username": "{{alice}}", "password": "{{alicePass}}"}
+
+
+### 4. Login bob -> token
+# @name loginBob
+POST {{api}}/login
+Content-Type: application/json
+
+{"username": "{{bob}}", "password": "{{bobPass}}"}
+
+
+### 5. Check alice's token (run 3 first)
+GET {{api}}/whoami
+Authorization: Bearer {{loginAlice.response.body.token}}
+
+
+### 6. Check bob's token (run 4 first)
+GET {{api}}/whoami
+Authorization: Bearer {{loginBob.response.body.token}}
+
+
+# First frame to paste into `python -m websockets ws://100.72.63.41:8765`:
+#   {"type":"auth","token":"<token from 3 or 4>"}
+# Then:
+#   {"type":"msg","to":"bob","text":"hi"}

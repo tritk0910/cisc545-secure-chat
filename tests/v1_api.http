@@ -1,0 +1,137 @@
+### CISC 545 — cloud API v1 vs v0 tests (VS Code REST Client)
+# Click "Send Request" above each request, or Ctrl+Alt+R with the cursor inside it.
+# Before running, on VM1 both PHP servers must be up:
+#   cd ~/cloud-api    && nohup php -S 0.0.0.0:8080 -t ~/cloud-api    ~/cloud-api/index.php    > ~/php.log    2>&1 &
+#   cd ~/cloud-api-v1 && nohup php -S 0.0.0.0:8081 -t ~/cloud-api-v1 ~/cloud-api-v1/index.php > ~/php-v1.log 2>&1 &
+# Quick check from the laptop: request 0a and 0b must both return {"error":"Missing token"}.
+
+# Host-only network (laptop). To use Tailscale instead, swap the comments:
+@v0 = http://192.168.56.11:8080
+@v1 = http://192.168.56.11:8081
+# @v0 = http://100.72.63.41:8080
+# @v1 = http://100.72.63.41:8081
+
+@user = demo2
+@pass = wonderland
+
+
+### 0a. v0 alive?
+GET {{v0}}/whoami
+
+### 0b. v1 alive? (if this returns PHP source code, line 1 of index.php is not "<?php")
+GET {{v1}}/whoami
+
+
+############################################################
+# Step 1 — basic functions on v1
+############################################################
+
+### 1. Register on v1 (second run -> 409, which is fine)
+POST {{v1}}/register
+Content-Type: application/json
+
+{"username": "{{user}}", "password": "{{pass}}"}
+
+
+### 2. Login on v1 -> token
+# @name loginV1
+POST {{v1}}/login
+Content-Type: application/json
+
+{"username": "{{user}}", "password": "{{pass}}"}
+
+
+### 3. whoami on v1 with the token from request 2 (run 2 first)
+GET {{v1}}/whoami
+Authorization: Bearer {{loginV1.response.body.token}}
+
+
+### 4. Duplicate register on v1 -> expect 409
+POST {{v1}}/register
+Content-Type: application/json
+
+{"username": "{{user}}", "password": "x"}
+
+
+### 5. Wrong password on v1 -> expect 401
+POST {{v1}}/login
+Content-Type: application/json
+
+{"username": "{{user}}", "password": "wrong"}
+
+
+### 6. Missing field on v1 -> expect 400
+POST {{v1}}/login
+Content-Type: application/json
+
+{"username": "{{user}}"}
+
+
+############################################################
+# W1 — SQL injection, same payload on v0 and v1
+# Payload: username "demo2'#"  -> v0 query becomes
+#   SELECT username FROM users WHERE username = 'demo2'#' AND password = 'x'
+# so the password check is commented out.
+############################################################
+
+### 7a. SQLi login on v0 -> expect 200 + token (vulnerable)
+POST {{v0}}/login
+Content-Type: application/json
+
+{"username": "{{user}}'#", "password": "x"}
+
+
+### 7b. SQLi login on v1 -> expect 401 (fixed)
+POST {{v1}}/login
+Content-Type: application/json
+
+{"username": "{{user}}'#", "password": "x"}
+
+
+### 8a. SQLi whoami on v0 -> expect 200 + some username (vulnerable)
+GET {{v0}}/whoami
+Authorization: Bearer ' OR '1'='1
+
+
+### 8b. SQLi whoami on v1 -> expect 401 (fixed)
+GET {{v1}}/whoami
+Authorization: Bearer ' OR '1'='1
+
+
+############################################################
+# W1 extra — non-string input (v1 checks is_string)
+############################################################
+
+### 9. Array as username on v1 -> expect 400, not a PHP error
+POST {{v1}}/login
+Content-Type: application/json
+
+{"username": ["{{user}}"], "password": "{{pass}}"}
+
+
+############################################################
+# W5 — login rate limit (v1 step 4)
+# Reset first on VM1:  mysql -u cloud -pcloudpass clouddb -e "DELETE FROM login_attempts_v1;"
+# Send 10a six times: 401 x5, then 429.
+# Send 10b six times: always 401 (v0 has no limit).
+############################################################
+
+### 10a. Wrong password on v1 (repeat 6x) -> 401 x5, then 429
+POST {{v1}}/login
+Content-Type: application/json
+
+{"username": "{{user}}", "password": "wrong"}
+
+
+### 10b. Wrong password on v0 (repeat 6x) -> always 401
+POST {{v0}}/login
+Content-Type: application/json
+
+{"username": "{{user}}", "password": "wrong"}
+
+
+### 10c. Correct password on v1 while locked -> still 429
+POST {{v1}}/login
+Content-Type: application/json
+
+{"username": "{{user}}", "password": "{{pass}}"}

@@ -1,0 +1,73 @@
+### CISC 545 manual demo: login API (VS Code REST Client)
+# Click "Send Request" above each block. Tokens are captured by "# @name" and reused below.
+# Swap @host to the Tailscale IP if the host-only network is not available.
+
+@host = 192.168.56.11
+@v0 = http://{{host}}:8080
+@v1 = http://{{host}}:8081
+@pass = wonderland
+
+
+### 1. Register (v0). 409 "Existed username" is fine: the user already exists
+POST {{v0}}/register
+Content-Type: application/json
+
+{"username": "demo4", "password": "{{pass}}"}
+
+
+### 2. Login demo2 on v0 -> token like demo2_1796...
+# @name loginA
+POST {{v0}}/login
+Content-Type: application/json
+
+{"username": "demo4", "password": "{{pass}}"}
+
+
+### 3. Login demo3 on v0 (second chat user)
+# @name loginB
+POST {{v0}}/login
+Content-Type: application/json
+
+{"username": "demo2", "password": "{{pass}}"}
+
+
+### 4. whoami with demo2's token -> {"username":"demo2"}
+GET {{v0}}/whoami
+Authorization: Bearer {{loginA.response.body.token}}
+
+
+### 5. ATTACK W1 on v0: SQL injection, wrong password -> 200 + token
+POST {{v0}}/login
+Content-Type: application/json
+
+{"username": "demo4'#", "password": "wrong"}
+
+
+### 6. ATTACK W1 on v0 whoami -> 200 alice
+GET {{v0}}/whoami
+Authorization: Bearer ' OR '1'='1
+
+
+### 7. Same SQL injection on my v1 -> 401
+POST {{v1}}/login
+Content-Type: application/json
+
+{"username": "demo4'#", "password": "wrong"}
+
+
+### 8. Same whoami injection on v1 -> 401 Invalid token
+GET {{v1}}/whoami
+Authorization: Bearer ' OR '1'='1
+
+
+### 9. Normal login on v1 -> 64-hex token, expires_in 900
+# @name loginV1
+POST {{v1}}/login
+Content-Type: application/json
+
+{"username": "demo4", "password": "wonderland"}
+
+
+### 10. whoami on v1 with the real token -> demo2 + expires_at
+GET {{v1}}/whoami
+Authorization: Bearer {{loginV1.response.body.token}}
